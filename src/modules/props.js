@@ -37,6 +37,7 @@ export default {
     this.layer = app.tiles.register({ name: 'props', dir: 'props', radius: 900, build: (data, i, j) => this.build(data, i, j), unload: r => this.unload(r) }); this.layer.group.visible = true;
     await app.tiles.loadIndex(this.layer); try { this.entrances(await (await fetch('data/metro_entrances.json')).json()); } catch (e) { console.warn('metro entrances', e); }
     try { this.cabi = new Stations(app, this.recs).load(await (await fetch('data/cabi.json')).json()); } catch (e) { console.warn('bikeshare', e); }
+    try { this.streetfill((await (await fetch('data/streetfill.json')).json()).p); } catch (e) { console.warn('street light', e); }
     if (app.params.has('pgal')) this.gallery(app.params.get('pgal'));
     this.busy = false;
   },
@@ -84,6 +85,8 @@ export default {
       lamps.push(wx(0, 0.6), e.y, wz(0, 0.6), 9, 1, 0.82, 0.55, 1.3); if (e.kind === 'canopy') lamps.push(wx(0, -e.len * 0.7), e.y, wz(0, -e.len * 0.7), 8, 1, 0.82, 0.55, 0.9); }
     this.recs.set('ent', { key: 'ent', by: { hname: new Float32Array(heads) }, texts: htext }); app.lamps.set('props:ent', new Float32Array(lamps)); app.colliders.add('metroent:b', { boxes: new Float32Array(boxes) }); if (holes.length) app.colliders.add('metroent:h', { holes: new Float32Array(holes) });
   },
+  /** soft light on streets where no lamp is known (pipeline/streetfill.mjs) */
+  streetfill(P) { const a = new Float32Array(P.length / 3 * 8); for (let i = 0; i < P.length / 3; i++) a.set([P[i * 3], P[i * 3 + 1], P[i * 3 + 2], 26, ...CCT[1], 1.3], i * 8); this.app.lamps.set('props:fill', a); },
   setSurface(v) { this.group.visible = v; },
   /** the depth lid over a pit (order -19) would hide anyone standing below it, so people are drawn first */
   peopleFirst(app) { const mark = o => { if (o.isMesh && o.renderOrder === 0) o.renderOrder = -19.5; }; app.byName.peds?.crowd?.meshes?.forEach(mark); app.player?.person?.root?.traverse(mark); },

@@ -96,6 +96,7 @@ python3 -m venv .venv
 - Rooms behind windows, shop displays and most interiors.
 - Every person, car and boat, and what they do.
 - Landmarks are modelled one by one from footprints, heights and photographs. Their proportions should be close. Sculpture, lettering and small details are simplified. Station interiors are simplified as well.
+- Street light on some federal land, such as Independence Avenue and the Mall drives. The city's lamp list leaves these streets out, so the light there is a guess and no lamp post is drawn.
 - Bike dock positions are read from an aerial photo where it was clear, and placed by rule elsewhere.
 - Some of the city changed between the dates of the sources, and construction sites are often missing.
 
