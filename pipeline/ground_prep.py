@@ -7,6 +7,7 @@ from rasterio.enums import Resampling
 from scipy import ndimage as nd
 from shapely.geometry import Polygon,LineString
 from shapely.ops import polygonize as _poly
+import ground_bridges
 from config import *
 C=RAW/"cache"/"ground"; C.mkdir(parents=True,exist_ok=True)
 H,W=ZMAX-ZMIN,XMAX-XMIN; AF=Affine(1,0,XMIN,0,1,ZMIN)
@@ -78,7 +79,10 @@ def heights(V):
         for r in range(0,H,512): w=min(512,H-r); S[r:r+w]=d.read(1,window=((2*r,2*(r+w)),(0,2*W))).reshape(w,2,W,2).min((1,3))
     # deck tops: opening removes cars, then smooth; everything stays inside the deck mask
     up=deck&(S>A+2.); n,d=masked_gauss(S,up,7); ok=deck&~((d>.02)&(d>.5*nd.gaussian_filter(deck.astype(np.float32),7))&(S<n/np.maximum(d,1e-6)-1.6)); ok=(ok&nd.binary_erosion(deck))|(ok&~nd.binary_dilation(ok&nd.binary_erosion(deck),iterations=3)); S=np.where(deck,fill(S,ok),S); del n,d,up,ok
-    er=nd.minimum_filter(np.where(deck,S,1e3).astype(np.float32),7); op=nd.maximum_filter(np.where(deck,er,-1e3).astype(np.float32),7); T=smooth(op,deck,2.5); np.save(C/"Ht.npy",T.astype(np.float32)); log("Ht")
+    er=nd.minimum_filter(np.where(deck,S,1e3).astype(np.float32),7); op=nd.maximum_filter(np.where(deck,er,-1e3).astype(np.float32),7); T=smooth(op,deck,2.5)
+    for o in ground_bridges.OWN: # a surveyed line beats laser heights full of tree tops
+        if "line" in o: y,x=np.nonzero(ras([g.buffer(3) for g in dl if g.contains(shapely.Point(*o["at"]))])); T[y,x]=ground_bridges.line(o,x+XMIN+.5,y+ZMIN+.5)
+    np.save(C/"Ht.npy",T.astype(np.float32)); log("Ht")
     # ground under decks: DTM unless the DTM still holds the deck
     bad=deck&(A>T-2.3); hid=ras([g for k,g in V["road"] if k.startswith("Hidden")]+[g for k,g in V["sidewalk"] if k.startswith("Hidden")])>0
     L=A.copy(); lab,n=nd.label(deck); ob=nd.find_objects(lab); fixed=0

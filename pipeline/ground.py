@@ -362,6 +362,8 @@ def barriers(r,out,bx):
             d=np.gradient(P,axis=0); n=np.c_[-d[:,1],d[:,0]]/np.maximum(np.linalg.norm(d,axis=1,keepdims=True),1e-6); f=lambda q:np.where(r.h("dR",q)<.8,r.h("Hr",q),r.raised(q,False)); a,b=f(P+n*.5),f(P-n*.5); top=np.maximum(a,b); 
             if r.H["Ht"] is not None and len(r.dt.query(l,predicate="dwithin",distance=1.5)): 
                 dk=r.h("Ht",inside(r,P)); wet=len(r.wat.query(l,predicate="intersects"))>0; on=np.array([len(r.dt.query(Point(*q),predicate="dwithin",distance=1.5 if wet else .01))>0 for q in P]); top=np.where(on,dk,top); a=np.where(on,dk,a); b=np.where(on,dk,b)
+                for o in ground_bridges.OWN: # what is left inside the deck belongs to the road below
+                    if "line" in o: un=shapely.contains_xy(r.deck[r.dt.nearest(Point(*o["at"]))],P[:,0],P[:,1]); lo_=r.h("Hl",P); top,a,b=(np.where(un,lo_,v) for v in(top,a,b))
             rail=kind=="Guardrail"; w,h=(.05,.75) if rail else (.15,.86); lo=np.minimum(a,b)-.1; q0,q1=P+n*w,P-n*w; T=top+h; mt,c=(MAT["granite"],(140,142,144)) if rail else (MAT["concrete"],(158,152,141)); u=n
             if rail: lo=T-.32
             out.__dict__.setdefault("wall",[]).append(np.c_[P[:-1],P[1:],np.minimum(lo[:-1],lo[1:])-.6,np.maximum(T[:-1],T[1:])])
@@ -388,6 +390,8 @@ def deck(r,out,dk,DF,bx):
     for D in parts(dk):
         f=[(q,p,l) for g,p,l in DF if g.intersects(D) for q in parts(g.intersection(D)) if q.area>.05]
         if not f: continue
+        own=next((o for o in ground_bridges.OWN if D.contains(Point(*o["at"]))),{})
+        if "road" in own: f=[(q,p,(*own["road"],*l[2:]) if l[0]=="asphalt" else l) for q,p,l in f]
         V,t,tl,labels=region_mesh(r,D,f,("concrete",(168,163,152),"D",0,0),.05)
         # weld ends: deck border points whose outside ground is within 0.9 m of the deck
         ring=shapely.get_coordinates(shapely.segmentize(D.boundary,2.)); on=(np.abs(ring[:,0]-bx.bounds[0])<.02)|(np.abs(ring[:,0]-bx.bounds[2])<.02)|(np.abs(ring[:,1]-bx.bounds[1])<.02)|(np.abs(ring[:,1]-bx.bounds[3])<.02); ring=ring[~on]
@@ -396,6 +400,7 @@ def deck(r,out,dk,DF,bx):
             if not len(wp): return y
             d=np.linalg.norm(P[:,None]-wp[None],axis=2) if len(P)*len(wp)<4e7 else np.linalg.norm(P[:,None]-wp[None,::4],axis=2); g_=wg if d.shape[1]==len(wg) else wg[::4]; k=d.argmin(1); m=d[np.arange(len(P)),k]; return y+g_[k]*(1-sst(np.clip(m/14,0,1)))
         P,y,li,vi,be,idx,inv=emit(r,out,V,t,tl,labels,fix)
+        if "line" in own: continue
         S=next((s for s in ground_bridges.CABLE if D.contains(Point(*s["at"]))),None); th=.14 if S else 1.1 if D.area>1500 else .7; n=len(P); yu=y-th-np.array([.15 if labels[l][2]=="D+" else 0. for l in li]); out.add(np.c_[P[:,0],yu,P[:,1]],np.tile([0,-1,0],(n,1)),MAT["concrete"],0,(150,145,134),0,idx[:,[0,2,1]])
         # sides: fascia, and a parapet unless welded
         p0,p1=P[be[:,0]],P[be[:,1]]; mid=(p0+p1)/2; ob=(np.abs(mid[:,0]-bx.bounds[0])<.03)|(np.abs(mid[:,0]-bx.bounds[2])<.03)|(np.abs(mid[:,1]-bx.bounds[1])<.03)|(np.abs(mid[:,1]-bx.bounds[3])<.03)
@@ -403,7 +408,7 @@ def deck(r,out,dk,DF,bx):
         weld=((np.abs(gnd-ym)<.95)&(dRo<3))|other
         quad(out,p0,p1,y[be[:,0]]-th-.16,y[be[:,1]]-th-.16,y[be[:,0]]+.0,y[be[:,1]]+.0,no,MAT["concrete"],(164,158,146))
         if S: ground_bridges.cable(r,out,S,D,P,y); continue
-        if any(D.contains(Point(*o["at"])) for o in ground_bridges.OWN): continue
+        if own: continue
         s=~weld
         if s.any():
             hgt=.95; q0,q1,m=p0[s],p1[s],no[s]; a,b=y[be[s,0]],y[be[s,1]]; out.__dict__.setdefault("wall",[]).append(np.c_[q0,q1,np.minimum(a,b)-.8,np.maximum(a,b)+hgt]); w=.28; i0,i1=q0-m*w,q1-m*w; c=(186,180,168)
