@@ -12,6 +12,7 @@
     "build": "node tools/build.mjs dist",
     "lint": "eslint .",
     "test": "node --test test/*.test.mjs",
+    "changelog": "node tools/changelog.mjs",
     "bake": "node tools/bake.mjs all",
     "shotd": "node tools/shotd.mjs"
   },
