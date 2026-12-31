@@ -12,6 +12,8 @@ Corrections from people who know the streets are the most useful thing you can s
 4. Look at it in the browser by day and at night, and add a before and after picture to the pull request.
 5. Say where your facts come from, and what is a guess.
 
+**Name new landmarks and regions.** A modelled landmark is `landmarks/<id>.mjs` with `meta.name`. A walkable area is an entry in `regions.json`. `CHANGELOG.md` is rebuilt from those lists: run `npm run changelog`. The pull request checks that the file matches, and updates it on branches in this repository.
+
 **Sources.** Use only data whose licence allows it, and add it to [DATA_LICENSES.md](DATA_LICENSES.md). Do not copy measurements, names or images from Google Maps, Street View, Apple Maps or similar services. "Street photo" under the corner map opens Street View on the street where you stand: look, but do not copy measurements, names or images. You may look at a photo to learn how a building looks. Do not add the photo itself, a texture made from it, or someone else's 3D model, unless its licence allows it and you name it.
 
 **Leave out** anything about private people, and details of security arrangements at any building.

@@ -1,6 +1,6 @@
 # Building a landmark
 
-You write one file, `landmarks/<id>.mjs`, that draws the building with the kit in `src/kit/kit.mjs` (read it first, all of it; `landmarks/_test.mjs` shows usage). `node tools/bake.mjs <id>` bakes three detail levels and a collision mesh.
+You write one file, `landmarks/<id>.mjs`, that draws the building with the kit in `src/kit/kit.mjs` (read it first, all of it; `landmarks/_test.mjs` shows usage). `node tools/bake.mjs <id>` bakes three detail levels and a collision mesh. `meta.name` is what the [changelog](../CHANGELOG.md) lists when the file reaches main.
 
 ```js
 import { Kit } from '../src/kit/kit.mjs';
