@@ -208,7 +208,7 @@ export function waterIn(d) {
   return n ? { x0: d.meta.x + a * q, x1: d.meta.x + b * q, z0: d.meta.z + c * q, z1: d.meta.z + e * q, y: y / n * q } : null;
 }
 /** exact height lookup on the visible triangles, 2 m buckets, built on first use */
-class Nav {
+export class Nav {
   constructor(d, pre) { const b = d.bufs; this.p = b[pre + 'pos'].array; this.ix = b[pre + 'idx'].array; this.cx = d.meta.x; this.cz = d.meta.z; this.q = d.meta.q; }
   build() {
     const S = 128, p = this.p, ix = this.ix, q = this.q / 2, n = ix.length / 3, cnt = new Uint32Array(S * S + 1), keep = [];
