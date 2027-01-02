@@ -34,8 +34,79 @@ export default { name: 'peds', busy: true, shown: true, cost: 0,
   still(q) { const c = q.mode === MODE.stand ? q.clip : q.mode === MODE.wait && q.seed > .72 ? 'phone' : 'idle', u = (q.seed * 91.3) % 1; return c === 'idle' ? q.rest || 'idle' : c === 'talk' ? u < .5 ? 'talk' : 'listen' : c === 'photo' ? u < .22 && !q.kid ? 'selfie' : 'photo' : c === 'look' ? u < .40 ? 'look' : u < .58 ? 'point' : q.rest === 'phone' ? 'look' : q.rest || 'look' : c; },
   /** floor under somebody. The street comes from the ground module; the stairs, terraces and plazas of a landmark exist only in its collision mesh, with the bare terrain running through them */
   floor(q) {
+    const P = this.app.physics, following = q.y === q.y && q.rev === P?.rev;
+    const y = this.support(q);
+    if (!P || q.g >= 0) return y;
+    const W = this.W, e = q.e;
+    if (W.kind[e] === 3) {
+      const h = this.tread(q, y, following, e, q.s);
+      if (h > y) return h;
+    }
+    // Steering targets can turn onto the next edge before the feet do.
+    // The drawn steps can also extend onto the adjoining walk.
+    for (let end = 0; end < 2; end++) {
+      if ((end ? W.len[e] - q.s : q.s) > 3) continue;
+      const node = end ? W.b[e] : W.a[e];
+      for (let i = W.no[node]; i < W.no[node + 1]; i++) {
+        const edge = W.ne[i];
+        if (edge === e || W.kind[edge] !== 3) continue;
+        const h = this.tread(q, y, following, edge, W.a[edge] === node ? 0 : W.len[edge]);
+        if (h > y) return h;
+      }
+    }
+    return y;
+  },
+  tread(q, y, following, e, s) {
+    const P = this.app.physics;
+    // A flight can overlap a continuous terrace. Look up from the lower
+    // support for an upward-facing tread. At a solid landing its underside
+    // blocks that ray, so start just below the adjoining tread instead.
+    const o = this.fo ||= new Float32Array(4);
+    this.W.at(e, s, o);
+    const base = P.cover(q.x, q.z, y, 10);
+    for (const dir of [-1, 1]) {
+      const dx = o[2] * dir * .3, dz = o[3] * dir * .3;
+      let h = base;
+      if (h !== h) {
+        const next = P.cover(q.x + dx, q.z + dz, y, 10);
+        if (next !== next) continue;
+        h = P.cover(q.x, q.z, next - STEP, 2 * STEP);
+      }
+      if (!(h > y + .02)) continue;
+      // A separate walk with standing room under a flight is an underpass.
+      // Never jump up to that flight from a continuous lower route.
+      if (following && h - q.gy > LEDGE || h - y > 2 && y > this.app.groundY(q.x, q.z, y + .3) + .02) continue;
+      // Two successive rises or drops distinguish stairs from a lone ledge.
+      let prev = h, rise = 0;
+      // A level landing can span the entire mapped edge. Trace across it
+      // to the first two risers, stopping at a gap or a non-walkable jump.
+      const samples = min(24, Math.ceil(this.W.len[e] / .3) + 2); // stay within 7.2 m on long paths
+      for (let i = 1; i <= samples; i++) {
+        const step = P.cover(q.x + dx * i, q.z + dz * i, prev - STEP, 2 * STEP);
+        if (step !== step) break;
+        const delta = step - prev;
+        if (abs(delta) < .02) continue;
+        if (rise * delta > 0) return h;
+        rise = delta; prev = step;
+      }
+    }
+    return y;
+  },
+  support(q) {
     const A = this.app, P = A.physics, old = q.y === q.y; if (!P) return A.groundY(q.x, q.z, old ? q.y + .3 : undefined);
-    if (old) { const y = P.floorY(q.x, q.z, q.gy); if (P.onMesh) return y; if (q.rev === P.rev) return this.lift(q, y); }
+    if (old) {
+      // Traffic avoidance can move someone several steps in a single frame, even
+      // with zero walking speed. Follow the intervening surface as in climb().
+      let y = q.gy;
+      const dx = q.x - q.gx, dz = q.z - q.gz;
+      if (dx * dx + dz * dz > .09) {
+        const n = Math.ceil(hypot(dx, dz) / .3);
+        for (let i = 1; i < n; i++) y = P.floorY(q.gx + dx * i / n, q.gz + dz * i / n, y);
+      }
+      y = P.floorY(q.x, q.z, y);
+      if (P.onMesh) { q.rev = P.rev; return y; }
+      if (q.rev === P.rev) return this.lift(q, y);
+    }
     q.rev = P.rev; const g = A.groundY(q.x, q.z, old ? q.y + .3 : undefined); if (!(P.cover(q.x, q.z, g, 10) - g > LEDGE)) return this.lift(q, g); const y = this.climb(q); return y === y ? y : g;
   },
   /** up on to a slab laid over the ground at g. Anything higher than a step has to reach across the walk as well, or it is a planter or a plinth beside it */
@@ -61,9 +132,13 @@ export default { name: 'peds', busy: true, shown: true, cost: 0,
     const boot = app.booting; for (const q of S.P) { if (!q.on) { if (!q.off_) { C.hide(q.i); q.off_ = true; } continue; } if (q.fresh) { q.fresh = false; q.off_ = false; q.jog = q.jog || (!q.follow && q.mode === MODE.walk && q.seed > .955 && this.W.kind[q.e] === 2); if (q.jog) q.sp = 2.7 + q.seed; this.dress(q); q.y = NaN; }
       { const ax = q.x - cp.x, az = q.z - cp.z, a2 = ax * ax + az * az; if (a2 > 23000 || (a2 > 500 && T?.fr && !T.visible(q.x, (q.y === q.y ? q.y : cp.y - 1.6) + .9, q.z))) { if (q.mode !== MODE.sit) { q.phase += (q.dist || 0) / ((STRIDE[q.gait] || STRIDE.walk) * q.k); q.lost = true; } C.hide(q.i); continue; } if (q.lost) { q.lost = false; q.y = NaN; } }
       if (q.mode === MODE.sit) { const s = q.seat, sy = sin(s[3]), cy = cos(s[3]); if (q.y !== q.y || boot) { q.y = s[2]; const gy = app.groundY(s[0], s[1], s[2] + .4); if (abs(gy - s[2]) < .6) q.y = gy; } C.set(q.i, s[0] + cy * s[4] + sy * .02, q.y, s[1] - sy * s[4] + cy * .02, PI - s[3], CLIPS[q.clip], q.seed + q.idle / PERIOD[CLIPS[q.clip]]); continue; }
-      // Five frames at a run can skip three treads and exceed STEP. Sample runners
-      // every frame, even at high frame rates, so smoothing starts on each tread.
-      const dx = q.x - cp.x, dz = q.z - cp.z, d2 = dx * dx + dz * dz; q.far = d2 > 3600; if (q.y !== q.y || d2 < 1600 || q.v > 2 || (this.tick + q.i) % 5 === 0 || boot) { q.gy = this.floor(q); if (q.y !== q.y || boot || abs(q.gy - q.y) > 2) q.y = q.gy; } q.y += (q.gy - q.y) * min(1, dt * 13);
+      const dx = q.x - cp.x, dz = q.z - cp.z; q.far = dx * dx + dz * dz > 3600;
+      // Resolve every visible pedestrian at the rendered position. Even someone
+      // standing still can move aside or have a new ground tile load under them.
+      q.gy = this.floor(q); q.gx = q.x; q.gz = q.z;
+      // Ease down, but never interpolate through the surface on the way up.
+      if (q.y !== q.y || boot || q.y <= q.gy || q.y - q.gy > 2) q.y = q.gy;
+      else q.y += (q.gy - q.y) * min(1, dt * 13);
       if (q.run > .003 || q.hop > 0) { q.phase += (q.run || 0) / (STRIDE.run * q.k); const h = q.hop > 0 ? 1 - q.hop / HOP : 0; C.set(q.i, q.x, q.y + h * (1 - h) * .9, q.z, PI - q.yaw, CLIPS.run, q.phase); continue; } // jumping clear of a car
       const run = q.jog && q.v > 2, gt = run ? 'run' : q.gait || 'walk'; q.phase += (q.dist || 0) / (STRIDE[gt] * q.k); const still = 1 - min(1, q.v / .55), ic = this.still(q), I = CLIPS[ic]; if (still > .98) C.set(q.i, q.x, q.y, q.z, PI - q.yaw, I, q.seed + q.idle / PERIOD[I]); else C.set(q.i, q.x, q.y, q.z, PI - q.yaw, CLIPS[gt], q.phase, I, still); }
     // cyclists and scooter riders come from the traffic module
